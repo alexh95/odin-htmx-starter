@@ -966,6 +966,9 @@ start. Every exit re-runs the skeleton parity gate (§18.2); released as v2.1.0 
       And its Linux tick (the fork's F-23 works around it): `__tick` in `impl_linux.odin` runs the completed queue's
       length as it began, then `_flush_submissions` waits with the caller's timeout even when those callbacks queued
       more, where `impl_windows.odin`'s `compute_timeout` and `impl_posix.odin` use 0. Ask Alex before filing anything.
+      2026-12-07: Odin master already passes the listener to `SO_UPDATE_ACCEPT_CONTEXT` (`impl_windows.odin`), so the
+      F-19 half needs no report; check at the next toolchain bump whether F-23's stall is gone too (dev-2026-12 lists
+      a Linux `run()` hang fix, and master has a new epoll backend). See the `core:http/server` item in the Backlog.
 - [ ] **15. Generator v1** (`tools/init` compose mode, §7.4): `--list [--json]` (committed as `docs/catalog.json`,
       checked fresh in CI), `--explain`, `--profile`, `--features`, `--add`, `--without`, the family commands,
       `--dry-run`, `--verify` (scratch copy, `build.*`, `tools/check profile`, `--features --json` against the plan),
@@ -1500,6 +1503,25 @@ what still applies lives here.
       navigation that cuts the fetch rejects it in Firefox (AbortError, or a TypeError NetworkError; Chromium stays
       silent), so the page logs an unhandled rejection. The suite skips exactly those two from that file in
       `e2e/helpers/members.ts` (`ae982e8`). Filing it is Alex's go.
+- [ ] **Watch `core:http/server`, Odin's own HTTP server; take its parts, not the package (yet).** Laytan moved odin-http's
+      rewrite into core on 2026-11-30 (`core/http/server`, about 8,400 lines). It is on master only: dev-2026-12 doesn't
+      carry it, and its first week had about 20 fix commits, use-after-free fixes among them. The recommendation Alex took on
+      2026-12-07: stay on the fork (D11), borrow from it, and look again later.
+      - **Re-evaluate** once it ships in a tagged dev release and its commits have settled. What would block a move today:
+        no crash hook (F-5's `invoke`), no connection cap (F-8), no client-left watch on a deferred response (F-13's
+        `on_gone`), no `on_thread_release` (F-4; it has thread init/deinit only), and none of the stream behaviour
+        (F-1's 256 KiB `Too_Slow` cap and end-with-deadline, F-17's small stream buffers, F-18's keep-alive hand-over).
+        Its API (`Ctx`, a `[]Handler` chain, its `Router`) differs from `web.Route` tables, so only `platform/web` should
+        change, then the stream contract suite, the parity gate and an audit. Offering F-5, F-8 and F-13 upstream is
+        what would let the fork go (Alex's go to file).
+      - **Borrow for F-3 (M9's video):** its `send_file` on `nbio.sendfile`, with `Range`/`If-Range` and conditional GET
+        (`If-None-Match`/`If-Modified-Since` -> 304), in `respond.odin`.
+      - **Consider its `Limits` model** (`limits.odin`) in place of F-7's fixed timeouts: a deadline per read or send that
+        refills with bytes moved (`min`, `max`, `min_rate`, `rate_add`), one mechanism for slowloris and slow readers.
+      - **Compare its upgrade path**: `connection_detach` hands over the socket and the unread pipelined bytes after a 101,
+        next to `stream.ws_upgrade` over F-1.
+      - **At the next toolchain bump**, list which fork changes core:nbio has made unneeded (F-19 already: the Windows
+        accept-context fix is on master).
 
 ## Done
 
